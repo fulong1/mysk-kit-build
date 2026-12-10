@@ -73,7 +73,9 @@ final class Probe {
                 if dlsym(h, sym) != nil { found.append(name) } else { missing.append(name + "(符号缺)") }
                 dlclose(h)
             } else {
-                let e = String(cString: dlerror() ?? UnsafeMutablePointer(mutating: ""))
+                var errText = "unknown error"
+                if let pe = dlerror() { errText = String(cString: pe) }
+                let e = errText
                 missing.append(name + "(加载失败:" + e.prefix(40) + ")")
             }
         }
