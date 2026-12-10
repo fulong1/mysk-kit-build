@@ -20,7 +20,7 @@ workflows:
           cd payload/ios-kit
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "文件数: $(ls Sources/*.swift kernel/Kernel.swift | wc -l)"
-          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
+          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 -parse-as-library \
             -typecheck Sources/*.swift kernel/Kernel.swift 2>&1 | tee /tmp/tc.log
           echo "================================"
           echo "error 行数: $(grep -c 'error:' /tmp/tc.log || echo 0)"
