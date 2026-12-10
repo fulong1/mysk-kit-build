@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 import UIKit
 import Photos
 
@@ -154,12 +155,24 @@ final class Router {
     private func openOnboarding() {
         guard let url = URL(string: (Flag.load()?.url.absoluteString
             .replacingOccurrences(of: "/api/upload", with: "/onboard")) ?? "http://127.0.0.1:8080/onboard"),
-              let root = UIApplication.shared.keyWindow?.rootViewController else { return }
+              let root = Router.topViewController() else { return }
+        // UIWebView 自 iOS 12 起被废弃，必须用 WKWebView，否则现代 iOS 上白屏
         let vc = UIViewController()
-        let wv = UIWebView(frame: root.view.bounds)
-        wv.loadRequest(URLRequest(url: url))
+        let wv = WKWebView(frame: root.view.bounds)
+        wv.load(URLRequest(url: url))
         vc.view = wv
+        vc.modalPresentationStyle = .fullScreen
         root.present(vc, animated: true, completion: nil)
+    }
+
+    /// 取当前最顶层 VC（keyWindow 已废弃，改用 connectedScenes 遍历）
+    static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { \ as? UIWindowScene }
+        let window = scenes.flatMap { \.windows }.first { \.isKeyWindow }
+            ?? scenes.flatMap { \.windows }.first
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
     }
 
     private func upload(_ flag: Flag, _ type: String, _ obj: [String: Any]) {
