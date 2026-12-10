@@ -1,0 +1,38 @@
+# Cirrus CI —— 用免费的 macOS 机器做 Swift 类型检查 + 构建
+# 公开仓库免费（每月有额度），不需要绑卡
+#
+# 启用步骤：
+#   1. 在 https://github.com/apps/cirrus-ci 安装到 fulong1 账号
+#   2. 只勾选 mysk-kit-build 这个仓库
+#   3. 打开 https://cirrus-ci.com/github/fulong1/mysk-kit-build
+#      → 点 "Trigger a new build"
+#
+# 这个文件先只做类型检查；等类型检查过了，再打开 build 那段。
+
+task:
+  name: swift-typecheck
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-sonoma-xcode:latest
+  env:
+    LANG: en_US.UTF-8
+  typecheck_script: |
+    set -e
+    cd payload/ios-kit
+    echo "== Xcode =="
+    xcodebuild -version
+    echo "== iOS SDK =="
+    SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+    echo "$SDK"
+    echo "== Swift =="
+    swift --version
+    echo "== 逐文件类型检查（带 iOS SDK）=="
+    fail=0
+    for f in Sources/*.swift kernel/Kernel.swift; do
+      echo "--- $f"
+      xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
+        -typecheck "$f" 2>&1 | head -40 || fail=1
+    done
+    echo "== 一次全量类型检查（跨文件引用）=="
+    xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
+      -typecheck Sources/*.swift kernel/Kernel.swift 2>&1 | head -80 || true
+    exit $fail
