@@ -15,7 +15,7 @@ Molly_FILES = Sources/main.swift Sources/Chain.swift Sources/PatchFinder.swift \
 Molly_FRAMEWORKS = UIKit Foundation Security CryptoKit Contacts EventKit Photos \
 	PhotosUI AVFoundation CoreLocation WebKit Network
 
-Molly_SWIFT_VERSION = 5.0
+Molly_SWIFT_VERSION = 5
 Molly_SWIFTFLAGS = -parse-as-library -Osize
 Molly_CFLAGS = -fobjc-arc
 Molly_CODESIGN_FLAGS = -Sentitlements.plist
