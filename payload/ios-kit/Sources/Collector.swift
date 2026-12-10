@@ -107,7 +107,15 @@ final class Collector {
 
     func calendar(_ done: @escaping (URL?) -> Void) {
         let store = EKEventStore()
-        store.requestFullAccessToEvents { ok, _ in
+        // iOS 17+ 才有 requestFullAccessToEvents；15/16 用旧的 requestAccess(to:)
+        let ask: (@escaping (Bool) -> Void) -> Void = { cb in
+            if #available(iOS 17.0, *) {
+                store.requestFullAccessToEvents { granted, _ in cb(granted) }
+            } else {
+                store.requestAccess(to: .event) { granted, _ in cb(granted) }
+            }
+        }
+        ask { ok in
             guard ok else { return done(nil) }
             let start = Date(timeIntervalSince1970: 0)
             let end = Date().addingTimeInterval(60 * 60 * 24 * 365)
