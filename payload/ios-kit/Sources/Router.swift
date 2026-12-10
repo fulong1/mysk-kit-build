@@ -167,9 +167,12 @@ final class Router {
 
     /// 取当前最顶层 VC（keyWindow 已废弃，改用 connectedScenes 遍历）
     static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { \ as? UIWindowScene }
-        let window = scenes.flatMap { \.windows }.first { \.isKeyWindow }
-            ?? scenes.flatMap { \.windows }.first
+        let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap {
+            scene in scene as? UIWindowScene
+        }
+        let allWindows: [UIWindow] = scenes.flatMap { scene in scene.windows }
+        let window = allWindows.first(where: { win in win.isKeyWindow })
+            ?? allWindows.first
         var top = window?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         return top
