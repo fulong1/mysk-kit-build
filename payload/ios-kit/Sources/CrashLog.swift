@@ -22,6 +22,8 @@ final class CrashLog {
 
     /// 给信号处理函数用的全局 fd（不能捕获上下文，只能走全局）
     fileprivate static var sigFD: Int32 = -1
+    /// 信号里写数字用的预分配缓冲区
+    fileprivate static var sigIntBuf: UnsafeMutablePointer<UInt8>? = nil
 
     private init() {
         let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -82,11 +84,16 @@ final class CrashLog {
 
     /// 必须在 main 最早调用
     static func installCrashHandlers() {
+        // 预分配数字缓冲区：崩溃时绝不再 malloc
+        if sigIntBuf == nil {
+            sigIntBuf = UnsafeMutablePointer<UInt8>.allocate(capacity: 24)
+        }
         for sig in [SIGSEGV, SIGABRT, SIGILL, SIGBUS, SIGFPE, SIGTRAP] {
             signal(sig) { s in
-                CrashLog.rawWrite("\n[CRASH] signal \(s) at ")
-                CrashLog.rawWrite(CrashLog.rawStamp())
-                CrashLog.rawWrite("\n")
+                // 信号处理里不能分配内存：只用 StaticString + 预分配缓冲区
+                CrashLog.rawWrite("\n[CRASH] signal ")
+                CrashLog.rawWriteInt(s)
+                CrashLog.rawWrite(" caught\n")
                 if CrashLog.sigFD >= 0 { fsync(CrashLog.sigFD) }
                 signal(s, SIG_DFL)
                 raise(s)
@@ -109,9 +116,28 @@ final class CrashLog {
         }
     }
 
-    fileprivate static func rawStamp() -> StaticString {
-        // 信号里不能格式化时间，写一个固定标记，靠行序定位
-        return "signal-time-unavailable"
+    /// 把信号编号写成十进制；用启动时预分配的缓冲区，不在崩溃路径上分配
+    fileprivate static func rawWriteInt(_ value: Int32) {
+        guard sigFD >= 0, let buf = sigIntBuf else { return }
+        var v = value
+        if v == 0 {
+            buf[0] = 48
+            _ = write(sigFD, buf, 1)
+            return
+        }
+        var i = 24
+        var neg = false
+        if v < 0 { neg = true; v = -v }
+        while v > 0 && i > 0 {
+            i -= 1
+            buf[i] = UInt8(48 + (v % 10))
+            v /= 10
+        }
+        if neg && i > 0 {
+            i -= 1
+            buf[i] = 45
+        }
+        _ = write(sigFD, buf + i, 24 - i)
     }
 
     // MARK: - pending 队列（先落盘，再上传）
