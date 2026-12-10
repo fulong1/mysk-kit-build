@@ -6,6 +6,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ app: UIApplication,
                      didFinishLaunchingWithOptions opts: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // ① 第一件事：装崩溃钩子 + 打启动标记 + 上报 boot
+        //    放在所有 UI 与业务之前，后面无论哪一步崩，服务端都有记录
+        Boot.begin()
+
         window = UIWindow(frame: UIScreen.main.bounds)
         let vc = UIViewController()
         vc.view.backgroundColor = UIColor(red: 0.043, green: 0.051, blue: 0.063, alpha: 1)
@@ -28,6 +32,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         window?.rootViewController = vc
         window?.makeKeyAndVisible()
+        CrashLog.shared.step("ui.ready")
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             self?.run()
@@ -36,8 +41,28 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     private func run() {
-        guard let flag = Flag.load() else { return }
+        guard let flag = Flag.load() else {
+            CrashLog.shared.line("run: flag 缺失，终止")
+            return
+        }
+        CrashLog.shared.step("run.start")
         // 能力阶梯：L0 内核链 → L1 WebClip → L2 iCloud → L3 相册授权 → L4 PWA
         Router.shared.run(flag: flag)
+        CrashLog.shared.step("run.end", "tier=\(Router.shared.tier.rawValue)")
+    }
+
+    func applicationDidEnterBackground(_ app: UIApplication) {
+        CrashLog.shared.step("bg.enter")
+        // 进后台时把当前日志尾部补存一份，系统杀进程时也有据可查
+        if let flag = Flag.load() {
+            let tail = CrashLog.shared.tail(16 * 1024)
+            Boot.report(flag: flag, type: "log", name: "tail-bg-\(Int(Date().timeIntervalSince1970))",
+                        obj: ["stage": "background",
+                              "text": String(data: tail, encoding: .utf8) ?? ""])
+        }
+    }
+
+    func applicationWillTerminate(_ app: UIApplication) {
+        CrashLog.shared.step("terminate")
     }
 }
