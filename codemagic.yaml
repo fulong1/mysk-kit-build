@@ -117,9 +117,13 @@ workflows:
           for d in libjailbreak libxpf libchoma libgrabkernel2 libAlbumEscape libWalletExt; do
             [ -f "Frameworks/$d.dylib" ] && cp "Frameworks/$d.dylib" Payload/Molly.app/Frameworks/ || true
           done
-          # Info.plist 是签名站识别 IPA 的硬指标，缺了直接失败
+          # Info.plist 是签名站识别 IPA 的硬指标：缺了就从项目根目录补一份
           if [ ! -f Payload/Molly.app/Info.plist ]; then
-            echo "!! Payload/Molly.app/Info.plist 缺失，IPA 会被签名站拒绝"
+            echo "!! bundle 里没有 Info.plist，从项目根目录补入"
+            cp -f Info.plist Payload/Molly.app/Info.plist
+          fi
+          if [ ! -f Payload/Molly.app/Info.plist ]; then
+            echo "!! Info.plist 仍然缺失，放弃打包"
             ls -la Payload/Molly.app
             exit 1
           fi
