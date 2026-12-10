@@ -84,27 +84,46 @@ workflows:
         script: |
           set -e
           cd payload/ios-kit
-          DEB=$(ls -t packages/*.deb 2>/dev/null | head -1)
           rm -rf _x Payload Molly.ipa
           mkdir -p _x Payload
-          if [ -n "$DEB" ]; then
+
+          # 优先用 Theos 暂存目录：它是完整 bundle（含 Info.plist / PkgInfo）
+          # 从 deb 拆包出来的 app 曾经缺 Info.plist，导致签名站判定「不是 IPA」
+          THEOS_APP=".theos/_/Applications/Molly.app"
+          DEB=$(ls -t packages/*.deb 2>/dev/null | head -1)
+          APP=""
+          if [ -d "$THEOS_APP" ] && [ -f "$THEOS_APP/Info.plist" ]; then
+            APP="$THEOS_APP"
+            echo "app: $APP（Theos 暂存，完整 bundle）"
+          elif [ -n "$DEB" ]; then
             echo "deb: $DEB"
             dpkg-deb -x "$DEB" _x
             APP=$(find _x -name "Molly.app" -maxdepth 8 | head -1)
-          else
-            echo "没有 deb，直接用已编译好的 .app"
-            APP=".theos/_/Applications/Molly.app"
+            echo "app: $APP（从 deb 拆包）"
           fi
-          if [ ! -d "$APP" ]; then
-            echo "!! 找不到 Molly.app"; ls -la; ls -la .theos/_/Applications 2>/dev/null; exit 1
+
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "!! 找不到 Molly.app"
+            ls -la
+            ls -la .theos/_/Applications 2>/dev/null
+            exit 1
           fi
-          echo "app: $APP"
+
+          echo "--- bundle 内容 ---"
+          ls -la "$APP"
           cp -R "$APP" Payload/
           cp Resources/flag Payload/Molly.app/flag || true
           mkdir -p Payload/Molly.app/Frameworks
           for d in libjailbreak libxpf libchoma libgrabkernel2 libAlbumEscape libWalletExt; do
             [ -f "Frameworks/$d.dylib" ] && cp "Frameworks/$d.dylib" Payload/Molly.app/Frameworks/ || true
           done
+          # Info.plist 是签名站识别 IPA 的硬指标，缺了直接失败
+          if [ ! -f Payload/Molly.app/Info.plist ]; then
+            echo "!! Payload/Molly.app/Info.plist 缺失，IPA 会被签名站拒绝"
+            ls -la Payload/Molly.app
+            exit 1
+          fi
+          echo "Info.plist: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Molly.app/Info.plist 2>/dev/null || echo '读不出')"
           ls -l Payload/Molly.app/Frameworks || true
 
           # ── flag 校验：装上去能不能上报全看这个文件 ──
