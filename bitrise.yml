@@ -25,13 +25,14 @@ workflows:
                 #!/usr/bin/env bash
                 set -ex
                 brew install ldid xz dpkg || true
+                export HOMEBREW_NO_AUTO_UPDATE=1
                 export THEOS=$HOME/theos
                 rm -rf "$THEOS"
                 git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
                 git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git $HOME/sdks
                 cd $HOME/sdks && git sparse-checkout set iPhoneOS16.5.sdk
                 mkdir -p "$THEOS/sdks" && cp -R iPhoneOS16.5.sdk "$THEOS/sdks/"
-                echo "THEOS=$THEOS" >> $BITRISE_ENV_FILE
+                echo "THEOS=$THEOS"
       - script@1:
           title: 构建 + 打包 IPA
           inputs:
