@@ -1,0 +1,38 @@
+workflows:
+  ios-typecheck:
+    name: Swift typecheck (macOS + iOS SDK)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        LANG: en_US.UTF-8
+    scripts:
+      - name: 环境确认
+        script: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          swift --version
+
+      - name: 逐文件类型检查
+        ignore_failure: true
+        script: |
+          cd payload/ios-kit
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          for f in Sources/*.swift kernel/Kernel.swift; do
+            echo "================================ $f"
+            xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
+              -typecheck "$f" 2>&1 | head -40 || true
+          done
+
+      - name: 全量类型检查（跨文件）
+        ignore_failure: true
+        script: |
+          cd payload/ios-kit
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
+            -typecheck Sources/*.swift kernel/Kernel.swift 2>&1 | head -120 || true
+
+      - name: 汇总
+        script: |
+          echo "typecheck finished"
