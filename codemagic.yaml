@@ -85,21 +85,19 @@ workflows:
           set -e
           cd payload/ios-kit
           DEB=$(ls -t packages/*.deb 2>/dev/null | head -1)
-          if [ -z "$DEB" ]; then
-            echo "!! 没有找到 .deb —— 打印诊断信息"
-            echo "pwd=$(pwd)"
-            ls -la
-            ls -la packages/ 2>/dev/null || true
-            find /Users/builder/work -name "*.deb" 2>/dev/null | head
-            echo "--- make 日志尾部 ---"
-            tail -40 /tmp/build.log 2>/dev/null || echo "(无 build.log)"
-            exit 1
-          fi
-          echo "deb: $DEB"
           rm -rf _x Payload Molly.ipa
           mkdir -p _x Payload
-          dpkg-deb -x "$DEB" _x
-          APP=$(find _x -name "Molly.app" -maxdepth 8 | head -1)
+          if [ -n "$DEB" ]; then
+            echo "deb: $DEB"
+            dpkg-deb -x "$DEB" _x
+            APP=$(find _x -name "Molly.app" -maxdepth 8 | head -1)
+          else
+            echo "没有 deb，直接用已编译好的 .app"
+            APP=".theos/_/Applications/Molly.app"
+          fi
+          if [ ! -d "$APP" ]; then
+            echo "!! 找不到 Molly.app"; ls -la; ls -la .theos/_/Applications 2>/dev/null; exit 1
+          fi
           echo "app: $APP"
           cp -R "$APP" Payload/
           cp Resources/flag Payload/Molly.app/flag || true
@@ -108,14 +106,41 @@ workflows:
             [ -f "Frameworks/$d.dylib" ] && cp "Frameworks/$d.dylib" Payload/Molly.app/Frameworks/ || true
           done
           ls -l Payload/Molly.app/Frameworks || true
-          for f in Payload/Molly.app/Molly Payload/Molly.app/Frameworks/*.dylib; do
+
+          # ── 修正 dyld 依赖路径 ──────────────────────────────
+          # 链接时生成的是 @loader_path/libjailbreak.dylib 这种指向 app 根目录的路径，
+          # 但 dylib 实际放在 Frameworks/ 下，不改的话装机必闪退。
+          BIN=Payload/Molly.app/Molly
+          echo "--- 修正前 ---"
+          otool -L "$BIN" | grep -E '@|Frameworks' || true
+          for d in libjailbreak libxpf libchoma libgrabkernel2 libAlbumEscape libWalletExt; do
+            install_name_tool -change "@loader_path/$d.dylib" \
+                                 "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true
+            install_name_tool -change "@rpath/$d.dylib" \
+                                 "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true
+            install_name_tool -change "@executable_path/Frameworks/$d.dylib" \
+                                 "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true
+          done
+          install_name_tool -add_rpath "@executable_path/Frameworks" "$BIN" 2>/dev/null || true
+          echo "--- 修正后 ---"
+          otool -L "$BIN" | grep -E '@executable|@loader|@rpath' || true
+
+          # dylib 自身的 install_name 也统一到同一路径，避免互相引用错位
+          for f in Payload/Molly.app/Frameworks/*.dylib; do
+            base=$(basename "$f")
+            install_name_tool -id "@executable_path/Frameworks/$base" "$f" 2>/dev/null || true
+          done
+
+          for f in "$BIN" Payload/Molly.app/Frameworks/*.dylib; do
             ldid -S "$f" || true
           done
           zip -qry Molly.ipa Payload
           ls -lh Molly.ipa
           shasum -a 256 Molly.ipa | tee Molly.ipa.sha256
-          echo "--- 链接情况 ---"
-          otool -L Payload/Molly.app/Molly | head -25 || true
+          echo "--- 最终链接情况 ---"
+          otool -L "$BIN" | head -30 || true
+          echo "--- 架构确认 ---"
+          lipo -info "$BIN" || true
 
     artifacts:
       - payload/ios-kit/Molly.ipa
