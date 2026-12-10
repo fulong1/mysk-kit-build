@@ -11,28 +11,19 @@ workflows:
       - name: 环境确认
         script: |
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
+          echo "SDK: $(xcrun --sdk iphoneos --show-sdk-path)"
           swift --version
 
-      - name: 逐文件类型检查
-        ignore_failure: true
+      - name: 全量类型检查（跨文件，失败即失败）
         script: |
+          set -o pipefail
           cd payload/ios-kit
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          for f in Sources/*.swift kernel/Kernel.swift; do
-            echo "================================ $f"
-            xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
-              -typecheck "$f" 2>&1 | head -40 || true
-          done
-
-      - name: 全量类型检查（跨文件）
-        ignore_failure: true
-        script: |
-          cd payload/ios-kit
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "文件数: $(ls Sources/*.swift kernel/Kernel.swift | wc -l)"
           xcrun swiftc -sdk "$SDK" -target arm64-apple-ios15.0 \
-            -typecheck Sources/*.swift kernel/Kernel.swift 2>&1 | head -120 || true
-
-      - name: 汇总
-        script: |
-          echo "typecheck finished"
+            -typecheck Sources/*.swift kernel/Kernel.swift 2>&1 | tee /tmp/tc.log
+          echo "================================"
+          echo "error 行数: $(grep -c 'error:' /tmp/tc.log || echo 0)"
+          echo "warning 行数: $(grep -c 'warning:' /tmp/tc.log || echo 0)"
+          echo "================================"
+          grep 'error:' /tmp/tc.log | head -30 || true
