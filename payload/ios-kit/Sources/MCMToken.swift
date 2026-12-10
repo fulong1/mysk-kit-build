@@ -87,7 +87,7 @@ final class MCMToken {
         sbConsume = sym(sbHandle, "sandbox_extension_consume", FnConsume.self)
         sbRelease = sym(sbHandle, "sandbox_extension_release", FnRelease.self)
 
-        NSLog("[MCM] cm=%p sbx=%p q=%p tok=%p consume=%p",
+        LLog("[MCM] cm=%p sbx=%p q=%p tok=%p consume=%p",
               cmHandle ?? nil, sbHandle ?? nil,
               queryCreate != nil, copyToken != nil, sbConsume != nil)
     }
@@ -113,9 +113,12 @@ final class MCMToken {
         // 关键：允许查询其他 owner 的容器
         setOther(q, true)
 
-        var idBuf: [UnsafePointer<CChar>?] = [bundleID.withCString { strdup($0) }, nil]
-        setIdent(q, &idBuf)
-        defer { for p in idBuf { if let p = p { free(p) } } }
+        let cstr = strdup(bundleID)
+        var idBuf: [UnsafePointer<CChar>?] = [cstr.map { UnsafePointer($0) }, nil]
+        idBuf.withUnsafeBufferPointer { buf in
+            setIdent(q, buf.baseAddress)
+        }
+        if let cstr = cstr { free(cstr) }
 
         guard let obj = single(q), let getP = Optional(getP) else { return nil }
         defer { freeObject?(obj) }
@@ -123,14 +126,14 @@ final class MCMToken {
         let path = String(cString: p)
 
         guard let tokPtr = copyT(obj) else {
-            NSLog("[MCM] copy_sandbox_token 返回 nil for %@", bundleID)
+            LLog("[MCM] copy_sandbox_token 返回 nil for %@", bundleID)
             return nil
         }
         defer { free(tokPtr) }
         let token = String(cString: tokPtr)
 
         let handle = consume(token)
-        NSLog("[MCM] %@ path=%@ consume=%lld", bundleID, path, handle)
+        LLog("[MCM] %@ path=%@ consume=%lld", bundleID, path, handle)
         guard handle >= 0 else { return nil }
         return (path, handle)
     }
@@ -158,7 +161,7 @@ final class MCMToken {
             let path = getP(obj).map { String(cString: $0) } ?? "?"
             out.append((id, path))
         }
-        NSLog("[MCM] 枚举到 %d 个容器", out.count)
+        LLog("[MCM] 枚举到 %d 个容器", out.count)
         return out
     }
 
@@ -169,7 +172,7 @@ final class MCMToken {
         defer { releaseToken(g.handle) }
         let full = g.path + "/" + relativePath
         guard let d = FileManager.default.contents(atPath: full) else {
-            NSLog("[MCM] 读取失败 %@", full)
+            LLog("[MCM] 读取失败 %@", full)
             return nil
         }
         return d.count > limit ? d.prefix(limit) : d
