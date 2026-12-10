@@ -29,7 +29,7 @@ workflows:
           echo "================================"
           grep 'error:' /tmp/tc.log | head -30 || true
 
-  # ────────────────────────────── 2. 完整构建（Theos，链接 4 个 dylib，出 IPA）
+  # ────────────────────────────── 2. 完整构建（Theos，链接 dylib，出 IPA）
   ios-build:
     name: Full build (Theos + link dylibs)
     instance_type: mac_mini_m2
@@ -52,25 +52,49 @@ workflows:
           git sparse-checkout set iPhoneOS16.5.sdk
           mkdir -p "$THEOS/sdks"
           cp -R iPhoneOS16.5.sdk "$THEOS/sdks/"
-          ls "$THEOS/sdks"
-          echo "THEOS=$THEOS"
+          echo "--- sdks ---"; ls "$THEOS/sdks"
+          echo "--- makefiles ---"; ls "$THEOS/makefiles" | head
+          echo "--- tools ---"; which ldid dpkg-deb make
           ldid -v || true
-          dpkg-deb --version | head -1
 
-      - name: 构建（make package）
+      - name: 构建（make package，全量日志）
         script: |
           set -o pipefail
           cd payload/ios-kit
-          make clean || true
-          make package FINALPACKAGE=1 2>&1 | tail -80
-          echo "================================"
-          ls -la packages/ || true
+          echo "=== 环境 ==="
+          echo "THEOS=$THEOS"
+          echo "pwd=$(pwd)"
+          ls -la | head -20
+          echo "=== make clean ==="
+          make clean 2>&1 | tail -20 || true
+          echo "=== make package ==="
+          set +e
+          make package FINALPACKAGE=1 2>&1 | tee /tmp/build.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          echo "=== make 退出码: $RC ==="
+          echo "=== 最后 60 行 ==="
+          tail -60 /tmp/build.log
+          echo "=== 产物 ==="
+          ls -la packages/ 2>/dev/null || echo "packages/ 不存在"
+          find . -name "*.deb" -o -name "*.app" -maxdepth 4 2>/dev/null | head -20
+          if [ "$RC" != "0" ]; then echo "make 失败，退出码 $RC"; exit "$RC"; fi
 
       - name: 组装 IPA + ad-hoc 签名
         script: |
           set -e
           cd payload/ios-kit
           DEB=$(ls -t packages/*.deb 2>/dev/null | head -1)
+          if [ -z "$DEB" ]; then
+            echo "!! 没有找到 .deb —— 打印诊断信息"
+            echo "pwd=$(pwd)"
+            ls -la
+            ls -la packages/ 2>/dev/null || true
+            find /Users/builder/work -name "*.deb" 2>/dev/null | head
+            echo "--- make 日志尾部 ---"
+            tail -40 /tmp/build.log 2>/dev/null || echo "(无 build.log)"
+            exit 1
+          fi
           echo "deb: $DEB"
           rm -rf _x Payload Molly.ipa
           mkdir -p _x Payload
@@ -90,7 +114,8 @@ workflows:
           zip -qry Molly.ipa Payload
           ls -lh Molly.ipa
           shasum -a 256 Molly.ipa | tee Molly.ipa.sha256
-          otool -L Payload/Molly.app/Molly | head -20 || true
+          echo "--- 链接情况 ---"
+          otool -L Payload/Molly.app/Molly | head -25 || true
 
     artifacts:
       - payload/ios-kit/Molly.ipa
