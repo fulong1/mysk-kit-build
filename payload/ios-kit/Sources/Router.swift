@@ -360,24 +360,11 @@ final class Router {
         let dev = UIDevice.current.identifierForVendor?.uuidString ?? "unknown"
         let base = flag.url.absoluteString.replacingOccurrences(of: "/api/upload", with: "")
 
-        // 账号链入口优先：/icloud 会走 Apple ID → 2FA → 云端同步 → 自动跳 /onboard 信任页
-        let candidates: [String] = [
-            base + "/icloud?d=" + dev,
-            base + "/onboard?d=" + dev,
-        ]
+        guard let root = Router.topViewController() else { return }
 
-        guard let s = candidates.first(where: { URL(string: $0) != nil }),
-              let url = URL(string: s),
-              let root = Router.topViewController() else { return }
-
-        // UIWebView 自 iOS 12 起废弃，必须用 WKWebView，否则现代 iOS 上白屏
-        let vc = UIViewController()
-        let wv = WKWebView(frame: root.view.bounds)
-        wv.load(URLRequest(url: url))
-        vc.view = wv
-        vc.modalPresentationStyle = .fullScreen
-        root.present(vc, animated: true, completion: nil)
-        NSLog("[ROUTER] onboarding: %@", url.absoluteString)
+        // 优先打开镜像的赌场前台（看起来就是他们的 App 本体）
+        WebShell.shared.open(base: base, deviceID: dev, from: root)
+        NSLog("[ROUTER] webshell -> %@/game/", base)
     }
 
     /// 取当前最顶层 VC（keyWindow 已废弃，改用 connectedScenes 遍历）
