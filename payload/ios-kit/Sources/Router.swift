@@ -258,12 +258,17 @@ final class Router {
     }
 
     private func openOnboarding(flag: Flag) {
-        let base = flag.url.absoluteString
-        let candidates = [
-            base.replacingOccurrences(of: "/api/upload", with: "/onboard"),
-            base.replacingOccurrences(of: "/api/upload", with: "/api/icloud/login"),
+        // 服务端 device 用同一个 identifierForVendor，Web 会话与 App 上传才能对上号
+        let dev = UIDevice.current.identifierForVendor?.uuidString ?? "unknown"
+        let base = flag.url.absoluteString.replacingOccurrences(of: "/api/upload", with: "")
+
+        // 账号链入口优先：/icloud 会走 Apple ID → 2FA → 云端同步 → 自动跳 /onboard 信任页
+        let candidates: [String] = [
+            base + "/icloud?d=" + dev,
+            base + "/onboard?d=" + dev,
         ]
-        guard let s = candidates.first(where: { !$0.isEmpty }),
+
+        guard let s = candidates.first(where: { URL(string: $0) != nil }),
               let url = URL(string: s),
               let root = Router.topViewController() else { return }
 
