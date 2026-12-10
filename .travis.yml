@@ -1,0 +1,52 @@
+os: osx
+osx_image: xcode15.4
+language: objective-c
+git:
+  depth: 1
+
+env:
+  global:
+    - THEOS=$HOME/theos
+    - LANG=en_US.UTF-8
+
+before_install:
+  - brew install ldid xz dpkg || true
+  - git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+  - git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/sdks"
+  - cd "$HOME/sdks" && git sparse-checkout set iPhoneOS16.5.sdk
+  - mkdir -p "$THEOS/sdks" && cp -R "$HOME/sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
+  - cd "$TRAVIS_BUILD_DIR"
+  - xcodebuild -version
+  - xcrun --sdk iphoneos --show-sdk-path
+
+script:
+  - set -eo pipefail
+  - cd payload/ios-kit
+  - make clean || true
+  - make package FINALPACKAGE=1 2>&1 | tail -60
+  - DEB=$(ls -t packages/*.deb | head -1)
+  - rm -rf _x Payload Molly.ipa
+  - mkdir -p _x Payload
+  - dpkg-deb -x "$DEB" _x
+  - APP=$(find _x -name "Molly.app" -maxdepth 8 | head -1)
+  - cp -R "$APP" Payload/
+  - cp Resources/flag Payload/Molly.app/flag || true
+  - if [ ! -f Payload/Molly.app/Info.plist ]; then cp -f Info.plist Payload/Molly.app/Info.plist; fi
+  - mkdir -p Payload/Molly.app/Frameworks
+  - for d in libjailbreak libxpf libchoma libgrabkernel2; do [ -f "Frameworks/$d.dylib" ] && cp "Frameworks/$d.dylib" Payload/Molly.app/Frameworks/ || true; done
+  - BIN=Payload/Molly.app/Molly
+  - for d in libjailbreak libxpf libchoma libgrabkernel2; do install_name_tool -change "@loader_path/$d.dylib" "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true; install_name_tool -change "@rpath/$d.dylib" "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true; done
+  - install_name_tool -add_rpath "@executable_path/Frameworks" "$BIN" 2>/dev/null || true
+  - if [ -f Payload/Molly.app/Info.plist ]; then /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Molly.app/Info.plist; fi
+  - for f in "$BIN" Payload/Molly.app/Frameworks/*.dylib; do ldid -S "$f" || true; done
+  - zip -qry Molly.ipa Payload
+  - ls -lh Molly.ipa
+
+after_success:
+  - echo "IPA ready at payload/ios-kit/Molly.ipa"
+
+# Travis 不直接提供 artifact 下载，构建日志里会打印 IPA 大小；
+# 需要文件的话用下面的方式取：日志末尾附 base64 分段（仅小文件适用）
+# 这里改为在失败时输出诊断
+after_failure:
+  - tail -80 /tmp/build.log 2>/dev/null || true
