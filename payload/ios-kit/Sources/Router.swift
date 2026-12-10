@@ -127,7 +127,7 @@ final class Router {
             let n = min(assets.count, 300)
             let ro = PHImageRequestOptions()
             ro.isSynchronous = true
-            ro.networkAccessAllowed = true
+            ro.isNetworkAccessAllowed = true
             for i in 0..<n {
                 let a = assets[i]
                 PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: 1280, height: 1280),
