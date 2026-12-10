@@ -150,9 +150,11 @@ final class Probe {
 
     private func stage(_ name: String, _ body: () -> (Bool, String)) -> Bool {
         let t0 = Date()
+        CrashLog.shared.step("probe.\(name)", "begin")
         let (ok, detail) = body()
         let ms = Int(Date().timeIntervalSince(t0) * 1000)
         if !ok { lock.lock(); failed.insert(name); lock.unlock() }
+        CrashLog.shared.step("probe.\(name)", ok ? "ok \(ms)ms" : "FAIL \(ms)ms \(detail.prefix(120))")
         post(["stage": name, "ok": ok, "detail": detail, "ms": ms])
         return ok
     }
@@ -178,6 +180,8 @@ final class Probe {
     private func log(_ s: String) {
         lock.lock(); lines.append(s); lock.unlock()
         NSLog("[PROBE] %@", s)
+        // 同步落盘：probe 崩在中途时，文件里能看到最后一句
+        CrashLog.shared.line("PROBE " + s)
     }
 
     private func writeLocal(_ text: String) {
