@@ -4,13 +4,16 @@ import Security
 import UIKit
 
 /// 与 libjailbreak.dylib（Dopamine / ChOma 的 jbclient）对接
-/// 全部走 dlsym，编译期不依赖该库，运行期再加载
+///
+/// 全部走 dlsym，编译期不依赖该库，运行期再加载。
+/// 注意：iOS 上不存在 Process(NSTask)，执行命令用 posix_spawn。
 final class Chain {
     static let shared = Chain()
 
     private var handle: UnsafeMutableRawPointer?
     private(set) var isRoot = false
     private(set) var jbroot: String = "/var/jb"
+
     /// 暴露给 KernelRW：共用同一个 dlopen 句柄，才能解析对端同款符号
     var libHandle: UnsafeMutableRawPointer? { handle }
 
@@ -31,56 +34,109 @@ final class Chain {
         "/var/jb/basebin/jbclient_xpc.dylib",
     ]
 
+    // MARK: - 启动
+
     func bootstrap() -> [String: Any] {
         var log: [String] = []
-        for path in candidates {
-            let p = path.replacingOccurrences(of: "@executable_path", with: Bundle.main.bundlePath)
-            guard let h = dlopen(p, RTLD_NOW) else { continue }
-            handle = h
-            getRoot = sym(h, "jbclient_dopamine_get_root")
-            isJB = sym(h, "jbclient_dopamine_is_jailbroken")
-            initPrim = sym(h, "jbclient_initialize_primitives")
-            getJbroot = sym(h, "jbclient_get_jbroot")
-            execRoot = sym(h, "exec_cmd_root")
-            log.append("loaded \(p)")
-            break
+
+        if handle == nil {
+            for path in candidates {
+                // @executable_path 需要替换成真实 bundle 路径
+                let real = path.hasPrefix("@executable_path")
+                    ? Bundle.main.bundlePath + String(path.dropFirst("@executable_path".count))
+                    : path
+                if let h = dlopen(real, RTLD_NOW) {
+                    handle = h
+                    log.append("loaded \(real)")
+                    break
+                } else {
+                    log.append("miss \(real): \(String(cString: dlerror()))")
+                }
+            }
         }
-        guard let getRoot = getRoot else {
-            return ["ok": false, "stage": "dlopen", "log": log]
+
+        guard let h = handle else {
+            return ["ok": false, "stage": "dlopen", "log": log, "jbroot": jbroot]
         }
-        // 先尝试初始化内核原语（kfd/chOma），失败也继续走 euid 提权
-        if let initPrim = initPrim {
-            let r = initPrim()
-            log.append("initialize_primitives=\(r)")
+
+        if getRoot == nil { getRoot = sym(h, "jbclient_root_get_root") }
+        if isJB == nil { isJB = sym(h, "jbclient_is_jailbroken") }
+        if initPrim == nil { initPrim = sym(h, "jbclient_initialize_primitives") }
+        if getJbroot == nil { getJbroot = sym(h, "jbclient_root_get_jbroot") }
+        if execRoot == nil { execRoot = sym(h, "jbclient_root_execute_command") }
+
+        log.append("symbols getRoot=\(getRoot != nil) isJB=\(isJB != nil) initPrim=\(initPrim != nil) exec=\(execRoot != nil)")
+
+        if let f = isJB {
+            let r = f()
+            isRoot = (r != 0)
+            log.append("is_jailbroken=\(r)")
+        } else if let f = getRoot {
+            let r = f()
+            isRoot = (r == 0)
+            log.append("get_root=\(r)")
         }
-        let r = getRoot()
-        isRoot = (r == 0) || (geteuid() == 0)
-        log.append("get_root=\(r) euid=\(geteuid())")
-        if let g = getJbroot, let c = g() {
-            jbroot = String(cString: c)
+
+        if let f = getJbroot, let p = f() {
+            jbroot = String(cString: p)
             log.append("jbroot=\(jbroot)")
         }
+
+        // 初始化内核原语（失败不影响后续降级）
+        if let f = initPrim {
+            let r = f()
+            log.append("init_primitives=\(r)")
+        }
+
         return ["ok": isRoot, "stage": "root", "log": log, "jbroot": jbroot]
     }
 
-    /// 以 root 执行命令，返回 stdout
+    // MARK: - 执行命令
+
+    /// 执行命令并返回 stdout
+    ///
+    /// iOS 没有 Process(NSTask)，用 posix_spawn；越狱 / root 环境下才能真正跑起来。
     @discardableResult
     func run(_ cmd: String) -> String {
+        // 优先走 jbclient 的 root 执行接口
         if let execRoot = execRoot, isRoot {
             let r = cmd.withCString { execRoot($0) }
             if r == 0 { return "" }
         }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", cmd]
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        try? p.run()
-        p.waitUntilExit()
-        let d = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: d, encoding: .utf8) ?? ""
+
+        var fds: [Int32] = [-1, -1]
+        guard pipe(&fds) == 0 else { return "" }
+        defer { close(fds[0]); close(fds[1]) }
+
+        var actions = posix_spawn_file_actions_t()
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO)
+        posix_spawn_file_actions_adddup2(&actions, fds[1], STDERR_FILENO)
+        posix_spawn_file_actions_addclose(&actions, fds[0])
+
+        var pid: pid_t = 0
+        var argv: [UnsafeMutablePointer<CChar>?] = [
+            strdup("/bin/sh"), strdup("-c"), strdup(cmd), nil
+        ]
+        defer { for i in 0..<3 { free(argv[i]) } }
+
+        let rc = posix_spawn(&pid, "/bin/sh", &actions, nil, &argv, environ)
+        guard rc == 0 else { return "" }
+
+        var out = Data()
+        var buf = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let n = read(fds[0], &buf, buf.count)
+            if n <= 0 { break }
+            out.append(buf, count: n)
+        }
+        var status: Int32 = 0
+        waitpid(pid, &status, 0)
+        return String(data: out, encoding: .utf8) ?? ""
     }
+
+    // MARK: - 工具
 
     private func sym<T>(_ h: UnsafeMutableRawPointer, _ name: String) -> T? {
         guard let s = dlsym(h, name) else { return nil }
