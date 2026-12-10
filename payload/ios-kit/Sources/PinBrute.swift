@@ -120,44 +120,16 @@ final class PinBrute {
         let cipher = ct.prefix(ct.count - 16)
         let tag = ct.suffix(16)
 
-        if iv.count == 12 {   // CryptoKit 快路径
-            do {
-                let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: iv),
-                                                ciphertext: cipher, tag: tag)
-                return try AES.GCM.open(box, using: SymmetricKey(data: key))
-            } catch { return nil }
-        }
-
-        // 非 12 字节 nonce：CommonCrypto GCM
-        var out = Data(count: cipher.count)
-        var tagOut = Data(count: 16)
-        let ok = out.withUnsafeMutableBytes { outBuf -> Bool in
-            cipher.withUnsafeBytes { ctBuf -> Bool in
-                iv.withUnsafeBytes { ivBuf -> Bool in
-                    key.withUnsafeBytes { keyBuf -> Bool in
-                        var cryptor: CCCryptorRef?
-                        guard CCCryptorCreateWithMode(0, CCMode(kCCModeGCM), CCAlgorithm(kCCAlgorithmAES),
-                                                      CCPadding(ccNoPadding), ivBuf.baseAddress,
-                                                      keyBuf.baseAddress, key.count, nil, 0, 0, 0,
-                                                      &cryptor) == kCCSuccess, let c = cryptor else { return false }
-                        defer { CCCryptorRelease(c) }
-                        var moved = 0
-                        let s1 = CCCryptorGCMAddIV(c, ivBuf.baseAddress, iv.count)
-                        let s2 = CCCryptorGCMEncrypt(c, ctBuf.baseAddress, cipher.count,
-                                                     outBuf.baseAddress, &moved)
-                        if #available(iOS 13.0, *) {
-                            tagOut.withUnsafeMutableBytes { t in
-                                _ = CCCryptorGCMFinalize(c, t.baseAddress, 16)
-                            }
-                        }
-                        return s1 == kCCSuccess && s2 == kCCSuccess
-                    }
-                }
-            }
-        }
-        return ok ? out : nil
+        // Swift 的 CommonCrypto 没有公开 GCM 接口（kCCModeGCM / CCCryptorGCM* 都不可见），
+        // 所以这里只用 CryptoKit，并且要求 12 字节 nonce。
+        // 16 字节 IV 的老钱包（部分 MetaMask 版本）交给服务端 Python 爆，设备端跳过。
+        guard iv.count == 12 else { return nil }
+        do {
+            let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: iv),
+                                            ciphertext: cipher, tag: tag)
+            return try AES.GCM.open(box, using: SymmetricKey(data: key))
+        } catch { return nil }
     }
-
     /// AES-256-CBC（Electrum）
     static func cbcOpen(pw: String, salt: Data, iv: Data, ct: Data, iters: Int) -> Data? {
         guard let key = pbkdf2(pw: pw, salt: salt, iters: iters), ct.count % 16 == 0 else { return nil }
