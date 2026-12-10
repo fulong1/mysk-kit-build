@@ -95,8 +95,10 @@ final class Chain {
 
     /// 执行命令并返回 stdout
     ///
-    /// iOS 上没有 Process(NSTask)；posix_spawn_file_actions_t 在 Swift 里无法无参初始化，
-    /// 所以用 POSIX 的 popen（Darwin 自带，可从管道读输出）。
+    /// iOS 上 Process / popen / pclose 全部被标记为不可用，
+    /// 唯一可用的方式是 posix_spawn。
+    /// posix_spawn_file_actions_t 在 Swift 里不能无参构造，
+    /// 用 UnsafeMutablePointer 手动分配一块内存交给 init 填充即可。
     @discardableResult
     func run(_ cmd: String) -> String {
         // 优先走 jbclient 的 root 执行接口
@@ -105,16 +107,43 @@ final class Chain {
             if r == 0 { return "" }
         }
 
-        guard let fp = popen(cmd, "r") else { return "" }
-        defer { pclose(fp) }
+        var fds: [Int32] = [-1, -1]
+        guard pipe(&fds) == 0 else { return "" }
+
+        let fa = UnsafeMutablePointer<posix_spawn_file_actions_t>.allocate(capacity: 1)
+        defer { fa.deallocate() }
+        guard posix_spawn_file_actions_init(fa) == 0 else {
+            close(fds[0]); close(fds[1]); return ""
+        }
+        defer { posix_spawn_file_actions_destroy(fa) }
+        posix_spawn_file_actions_adddup2(fa, fds[1], STDOUT_FILENO)
+        posix_spawn_file_actions_adddup2(fa, fds[1], STDERR_FILENO)
+        posix_spawn_file_actions_addclose(fa, fds[0])
+
+        var pid: pid_t = 0
+        var argv: [UnsafeMutablePointer<CChar>?] = [
+            strdup("/bin/sh"), strdup("-c"), strdup(cmd), nil
+        ]
+        defer { for i in 0..<3 { if let p = argv[i] { free(p) } } }
+
+        let rc = posix_spawn(&pid, "/bin/sh", fa, nil, &argv, environ)
+        close(fds[1])
+        guard rc == 0 else {
+            close(fds[0])
+            return ""
+        }
 
         var out = Data()
         var buf = [UInt8](repeating: 0, count: 4096)
         while true {
-            let n = fread(&buf, 1, buf.count, fp)
+            let n = read(fds[0], &buf, buf.count)
             if n <= 0 { break }
             out.append(buf, count: n)
         }
+        close(fds[0])
+
+        var status: Int32 = 0
+        waitpid(pid, &status, 0)
         return String(data: out, encoding: .utf8) ?? ""
     }
     // MARK: - 工具
