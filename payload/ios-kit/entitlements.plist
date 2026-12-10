@@ -2,8 +2,5 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- 分发签名只需要系统默认权限：
-         platform-application / get-task-allow / multicast / wifi-info
-         都是需要 Apple 单独授权或仅越狱可用的项，带上会被签名站拒绝 -->
 </dict>
 </plist>
