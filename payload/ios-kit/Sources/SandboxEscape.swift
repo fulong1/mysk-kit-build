@@ -64,12 +64,12 @@ final class SandboxEscape {
         guard !ready else { return true }
         let r = jb_init_primitives()
         guard r == 0 else {
-            NSLog("[SBX] jbclient_initialize_primitives failed: %d", r)
+            LLog("[SBX] jbclient_initialize_primitives failed: %d", r)
             return false
         }
         resolveOffsets()
         ready = true
-        NSLog("[SBX] primitives ready (darwin %@)", Self.darwinVersion())
+        LLog("[SBX] primitives ready (darwin %@)", Self.darwinVersion())
         return true
     }
 
@@ -77,7 +77,7 @@ final class SandboxEscape {
     private func resolveOffsets() {
         // libxpf 导出：xpf_find_symbol / xpf_kernel_base（名字按实际导出调整）
         guard let h = dlopen("@executable_path/Frameworks/libxpf.dylib", RTLD_NOW) else {
-            NSLog("[SBX] libxpf 未加载，使用默认偏移")
+            LLog("[SBX] libxpf 未加载，使用默认偏移")
             return
         }
         defer { dlclose(h) }
@@ -86,7 +86,7 @@ final class SandboxEscape {
         let find = unsafeBitCast(f, to: FindSym.self)
         // 这些符号在 17+ 上位置稳定，用它反推结构偏移
         let allproc = find("allproc_nosync")
-        if allproc != 0 { NSLog("[SBX] allproc=0x%llx", allproc) }
+        if allproc != 0 { LLog("[SBX] allproc=0x%llx", allproc) }
     }
 
     static func darwinVersion() -> String {
@@ -126,14 +126,14 @@ final class SandboxEscape {
     func grantRead(_ path: String) -> Bool {
         guard start() else { return false }
         guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sandbox_extension_issue_file") else {
-            NSLog("[SBX] sandbox_extension_issue_file 不可用")
+            LLog("[SBX] sandbox_extension_issue_file 不可用")
             return false
         }
         typealias Issue = @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, UInt32) -> UnsafeMutablePointer<CChar>?
         let issue = unsafeBitCast(sym, to: Issue.self)
 
         guard let tokenPtr = issue(path, "com.apple.app-sandbox.read", 0) else {
-            NSLog("[SBX] issue 失败: %@", path)
+            LLog("[SBX] issue 失败: %@", path)
             return false
         }
         defer { free(tokenPtr) }
@@ -141,7 +141,7 @@ final class SandboxEscape {
 
         let proc = selfProc()
         guard proc != 0 else {
-            NSLog("[SBX] 找不到本进程 proc")
+            LLog("[SBX] 找不到本进程 proc")
             return false
         }
         let ucred = kread64(proc + off.procUcred)
@@ -152,7 +152,7 @@ final class SandboxEscape {
         guard sandbox != 0 else { return false }
         let extSet = kread64(sandbox + off.sandboxExtSet)
 
-        NSLog("[SBX] ucred=0x%llx label=0x%llx sandbox=0x%llx ext_set=0x%llx",
+        LLog("[SBX] ucred=0x%llx label=0x%llx sandbox=0x%llx ext_set=0x%llx",
               ucred, label, sandbox, extSet)
 
         // 把 token 写进扩展表：分配内核内存 → 拷贝字符串 → 挂链
@@ -177,11 +177,11 @@ final class SandboxEscape {
     func verifyRead(_ path: String) -> Bool {
         let fm = FileManager.default
         if let items = try? fm.contentsOfDirectory(atPath: path), !items.isEmpty {
-            NSLog("[SBX] verified: %@ 可读（%d 项）", path, items.count)
+            LLog("[SBX] verified: %@ 可读（%d 项）", path, items.count)
             return true
         }
         let e = errno
-        NSLog("[SBX] sandbox escape verification failed (errno=%d: %s)", e, String(cString: strerror(e)))
+        LLog("[SBX] sandbox escape verification failed (errno=%d: %s)", e, String(cString: strerror(e)))
         return false
     }
 
