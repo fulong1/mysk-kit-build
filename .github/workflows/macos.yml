@@ -1,0 +1,36 @@
+name: molly-macos-build
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: env
+        run: |
+          uname -a
+          xcodebuild -version || true
+          xcrun --sdk iphoneos --show-sdk-path || true
+          swift --version || true
+          df -h / | tail -2
+
+      - name: build
+        run: bash ci/build_macos.sh
+        continue-on-error: true
+
+      - name: summary
+        if: always()
+        run: |
+          echo "### build result" >> $GITHUB_STEP_SUMMARY
+          if [ -f payload/ios-kit/Molly.ipa ]; then
+            ls -lh payload/ios-kit/Molly.ipa >> $GITHUB_STEP_SUMMARY
+            echo "ipa present" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "ipa missing" >> $GITHUB_STEP_SUMMARY
+          fi
+          tail -60 /tmp/molly-build.log 2>/dev/null >> $GITHUB_STEP_SUMMARY || true
