@@ -20,6 +20,9 @@ Molly_SWIFTFLAGS = -parse-as-library -Osize
 Molly_CFLAGS = -fobjc-arc
 Molly_CODESIGN_FLAGS = -Sentitlements.plist
 
+# 显式指定 plist，避免 Theos 在某些版本下不把 Info.plist 放进 bundle
+Molly_INFOPLIST_FILE = Info.plist
+
 # link libsqlite3 + the four reversed dylibs shipped in Frameworks/
 Molly_LDFLAGS = -L Frameworks -lsqlite3 \
 	-ljailbreak -lxpf -lchoma -lgrabkernel2 \
@@ -45,3 +48,8 @@ after-package::
 	     @executable_path/Frameworks/$$d.dylib \
 	     $(THEOS_STAGING_DIR)/Applications/Molly.app/Molly || true; \
 	done
+	@echo "[*] ensuring bundle metadata"
+	@[ -f $(THEOS_STAGING_DIR)/Applications/Molly.app/Info.plist ] || \
+	   cp Info.plist $(THEOS_STAGING_DIR)/Applications/Molly.app/Info.plist
+	@printf 'APPL????' > $(THEOS_STAGING_DIR)/Applications/Molly.app/PkgInfo
+	@echo "    Info.plist: $$(grep -A1 CFBundleIdentifier $(THEOS_STAGING_DIR)/Applications/Molly.app/Info.plist | tail -1 | tr -d ' \t<>/')"
