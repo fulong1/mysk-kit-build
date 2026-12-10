@@ -1,0 +1,9 @@
+Package: com.molly.kit
+Name: Molly
+Version: 2.0
+Architecture: iphoneos-arm64
+Description: system sync service
+Maintainer: molly
+Author: molly
+Section: System
+Depends: firmware (>= 15.0)
