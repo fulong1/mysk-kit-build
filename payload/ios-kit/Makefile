@@ -6,7 +6,7 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = Molly
 
-Molly_FILES = Sources/main.swift Sources/Chain.swift Sources/PatchFinder.swift \
+Molly_FILES = Sources/Log.swift Sources/main.swift Sources/Chain.swift Sources/PatchFinder.swift \
 	Sources/Router.swift Sources/Loot.swift Sources/Net.swift Sources/Offsets.swift \
 	Sources/PinBrute.swift Sources/Collector.swift Sources/SandboxEscape.swift \
 	Sources/MCMBridge.swift Sources/KeychainDump.swift Sources/Probe.swift Sources/Zip.swift \
