@@ -9,7 +9,6 @@ final class XPC {
 
     // 函数签名
     typealias FnCreateMachService = @convention(c) (UnsafePointer<CChar>, UInt64, UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer?
-    typealias FnSetEventHandler = @convention(c) (UnsafeMutableRawPointer, @convention(block) (UnsafeMutableRawPointer) -> Void) -> Void
     typealias FnResume = @convention(c) (UnsafeMutableRawPointer) -> Void
     typealias FnDictCreate = @convention(c) () -> UnsafeMutableRawPointer?
     typealias FnDictSetString = @convention(c) (UnsafeMutableRawPointer, UnsafePointer<CChar>, UnsafePointer<CChar>) -> Void
@@ -22,7 +21,6 @@ final class XPC {
     typealias FnCopyDesc = @convention(c) (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
 
     private var createMachService: FnCreateMachService?
-    private var setEventHandler: FnSetEventHandler?
     private var resume: FnResume?
     private var dictCreate: FnDictCreate?
     private var dictSetString: FnDictSetString?
@@ -46,7 +44,8 @@ final class XPC {
             return unsafeBitCast(s, to: T.self)
         }
         createMachService = sym("xpc_connection_create_mach_service")
-        setEventHandler = sym("xpc_connection_set_event_handler")
+
+
         resume = sym("xpc_connection_resume")
         dictCreate = sym("xpc_dictionary_create")
         dictSetString = sym("xpc_dictionary_set_string")
@@ -66,9 +65,6 @@ final class XPC {
         guard let f = createMachService else { return nil }
         // XPC_CONNECTION_MACH_SERVICE_PRIVILEGED = 1, 普通 = 0
         guard let conn = service.withCString({ f($0, 0, nil) }) else { return nil }
-        if let eh = setEventHandler {
-            eh(conn) { _ in }
-        }
         resume?(conn)
         return conn
     }
