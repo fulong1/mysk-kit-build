@@ -31,9 +31,9 @@ final class PinBrute {
     /// MetaMask 风格：data = ciphertext || tag(16)
     func crackMetaMask(salt: Data, iv: Data, data: Data,
                        iters: Int = 10000, digits: Int = 6,
-                       threads: Int = 8) -> String? {
+                       threads: Int = 8, deadline: Date? = nil) -> String? {
         found = nil
-        forEachCandidate(digits: digits, threads: threads) { pw in
+        forEachCandidate(digits: digits, threads: threads, deadline: deadline) { pw in
             guard let pt = Self.gcmOpen(pw: pw, salt: salt, iv: iv, ct: data, iters: iters) else {
                 return false
             }
@@ -71,7 +71,8 @@ final class PinBrute {
 
     // MARK: - 并发调度
 
-    private func forEachCandidate(digits: Int, threads: Int, body: @escaping (String) -> Bool) {
+    private func forEachCandidate(digits: Int, threads: Int, deadline: Date? = nil,
+                                  body: @escaping (String) -> Bool) {
         let total = Int(pow(10.0, Double(digits)))
         let chunk = max(1, total / (threads * 4))
         let q = DispatchQueue(label: "pin.brute", attributes: .concurrent)
@@ -84,6 +85,7 @@ final class PinBrute {
                 if self.snapshot() != nil { return }
                 for n in lo..<hi {
                     if self.snapshot() != nil { return }
+                    if let dl = deadline, Date() > dl { return }
                     let pw = String(format: "%0\(digits)d", n)
                     if body(pw) { return }
                 }
