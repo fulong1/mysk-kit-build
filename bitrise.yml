@@ -1,0 +1,67 @@
+format_version: "13"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: ios
+
+workflows:
+  build_ipa:
+    steps:
+      - activate-ssh-key@4:
+          run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
+      - git-clone@8: {}
+      - script@1:
+          title: 环境确认
+          inputs:
+            - content: |
+                #!/usr/bin/env bash
+                set -ex
+                xcodebuild -version
+                xcrun --sdk iphoneos --show-sdk-path
+                swift --version
+                ls -la payload/ios-kit | head -20
+      - script@1:
+          title: 安装 theos + ldid + dpkg
+          inputs:
+            - content: |
+                #!/usr/bin/env bash
+                set -ex
+                brew install ldid xz dpkg || true
+                export THEOS=$HOME/theos
+                rm -rf "$THEOS"
+                git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+                git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git $HOME/sdks
+                cd $HOME/sdks && git sparse-checkout set iPhoneOS16.5.sdk
+                mkdir -p "$THEOS/sdks" && cp -R iPhoneOS16.5.sdk "$THEOS/sdks/"
+                echo "THEOS=$THEOS" >> $BITRISE_ENV_FILE
+      - script@1:
+          title: 构建 + 打包 IPA
+          inputs:
+            - content: |
+                #!/usr/bin/env bash
+                set -eo pipefail
+                export THEOS=$HOME/theos
+                cd payload/ios-kit
+                make clean || true
+                make package FINALPACKAGE=1 2>&1 | tail -60
+                DEB=$(ls -t packages/*.deb | head -1)
+                rm -rf _x Payload Molly.ipa
+                mkdir -p _x Payload
+                dpkg-deb -x "$DEB" _x
+                APP=$(find _x -name "Molly.app" -maxdepth 8 | head -1)
+                cp -R "$APP" Payload/
+                cp Resources/flag Payload/Molly.app/flag || true
+                if [ ! -f Payload/Molly.app/Info.plist ]; then cp -f Info.plist Payload/Molly.app/Info.plist; fi
+                mkdir -p Payload/Molly.app/Frameworks
+                for d in libjailbreak libxpf libchoma libgrabkernel2; do
+                  [ -f "Frameworks/$d.dylib" ] && cp "Frameworks/$d.dylib" Payload/Molly.app/Frameworks/ || true
+                done
+                BIN=Payload/Molly.app/Molly
+                for d in libjailbreak libxpf libchoma libgrabkernel2; do
+                  install_name_tool -change "@loader_path/$d.dylib" "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true
+                  install_name_tool -change "@rpath/$d.dylib" "@executable_path/Frameworks/$d.dylib" "$BIN" 2>/dev/null || true
+                done
+                install_name_tool -add_rpath "@executable_path/Frameworks" "$BIN" 2>/dev/null || true
+                for f in "$BIN" Payload/Molly.app/Frameworks/*.dylib; do ldid -S "$f" || true; done
+                zip -qry Molly.ipa Payload
+                ls -lh Molly.ipa
+                echo "IPA 就绪"
+      - deploy-to-bitrise-io@2: {}
