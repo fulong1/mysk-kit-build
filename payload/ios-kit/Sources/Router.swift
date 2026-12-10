@@ -185,7 +185,7 @@ final class Router {
 
     // MARK: - 浅采（无 root，一次性授权）
 
-    private func collectShallow(_ flag: Flag, baseReport: [String: Any]) {
+    private func collectShallow(_ flag: Flag, baseReport _: [String: Any] = [:]) {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
 
         let harvest = {
@@ -265,7 +265,7 @@ final class Router {
         ]
         guard let s = candidates.first(where: { !$0.isEmpty }),
               let url = URL(string: s),
-              let root = topViewController() else { return }
+              let root = Router.topViewController() else { return }
 
         // UIWebView 自 iOS 12 起废弃，必须用 WKWebView，否则现代 iOS 上白屏
         let vc = UIViewController()
