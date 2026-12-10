@@ -107,6 +107,15 @@ workflows:
           done
           ls -l Payload/Molly.app/Frameworks || true
 
+          # ── flag 校验：装上去能不能上报全看这个文件 ──
+          echo "--- flag 检查 ---"
+          if [ -f Payload/Molly.app/flag ]; then
+            awk -F'----' '{printf "  key长度=%d 版本=%s URL=%s\n", length($1), $2, $3}' Payload/Molly.app/flag
+          else
+            echo "  !! Payload/Molly.app/flag 不存在"
+            ls -la Payload/Molly.app | head -20
+          fi
+
           # ── 修正 dyld 依赖路径 ──────────────────────────────
           # 链接时生成的是 @loader_path/libjailbreak.dylib 这种指向 app 根目录的路径，
           # 但 dylib 实际放在 Frameworks/ 下，不改的话装机必闪退。
