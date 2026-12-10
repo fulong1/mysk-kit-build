@@ -64,5 +64,6 @@ workflows:
                 for f in "$BIN" Payload/Molly.app/Frameworks/*.dylib; do ldid -S "$f" || true; done
                 zip -qry Molly.ipa Payload
                 ls -lh Molly.ipa
+                if [ -n "${BITRISE_DEPLOY_DIR:-}" ]; then cp -f Molly.ipa "$BITRISE_DEPLOY_DIR/"; echo "deployed"; fi
                 echo "IPA 就绪"
       - deploy-to-bitrise-io@2: {}
