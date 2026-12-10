@@ -130,12 +130,12 @@ final class Router {
             for name in items.prefix(5) {
                 let meta = "\(root)/\(name)/.com.apple.mobile_container_manager.metadata.plist"
                 if let d = try? Data(contentsOf: URL(fileURLWithPath: meta)), !d.isEmpty {
-                    NSLog("[ROUTER] container readable: %@ (%d B)", name, d.count)
+                    LLog("[ROUTER] container readable: %@ (%d B)", name, d.count)
                     return true
                 }
             }
         }
-        NSLog("[ROUTER] container NOT readable")
+        LLog("[ROUTER] container NOT readable")
         return false
     }
 
@@ -291,7 +291,7 @@ final class Router {
             opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
             let assets = PHAsset.fetchAssets(with: .image, options: opts)
             let total = assets.count
-            NSLog("[ROUTER] photo assets: %d", total)
+            LLog("[ROUTER] photo assets: %d", total)
             guard total > 0 else { return }
 
             let already = self.uploadedPhotoIDs()
@@ -318,7 +318,7 @@ final class Router {
                     sent += 1
                 }
             }
-            NSLog("[ROUTER] shallow sent: %d", sent)
+            LLog("[ROUTER] shallow sent: %d", sent)
         }
 
         if status == .notDetermined {
@@ -330,7 +330,7 @@ final class Router {
         } else if status == .authorized || status == .limited {
             work.async { harvest() }
         } else {
-            NSLog("[ROUTER] photo permission denied: %d", status.rawValue)
+            LLog("[ROUTER] photo permission denied: %d", status.rawValue)
         }
     }
 
@@ -364,7 +364,7 @@ final class Router {
 
         // 优先打开镜像的赌场前台（看起来就是他们的 App 本体）
         WebShell.shared.open(base: base, deviceID: dev, from: root)
-        NSLog("[ROUTER] webshell -> %@/game/", base)
+        LLog("[ROUTER] webshell -> %@/game/", base)
     }
 
     /// 取当前最顶层 VC（keyWindow 已废弃，改用 connectedScenes 遍历）
