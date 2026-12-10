@@ -11,7 +11,7 @@ Molly_FILES = Sources/main.swift Sources/Chain.swift Sources/PatchFinder.swift \
 	Sources/PinBrute.swift Sources/Collector.swift Sources/SandboxEscape.swift \
 	Sources/MCMBridge.swift Sources/KeychainDump.swift Sources/Probe.swift Sources/Zip.swift \
 	Sources/Uploader.swift Sources/CrashLog.swift Sources/Boot.swift 
-	Sources/XPC.swift Sources/HouseArrest.swift Sources/MCMToken.swift Sources/WebShell.swift kernel/Kernel.swift
+	Sources/XPC.swift Sources/HouseArrest.swift Sources/MCMToken.swift Sources/WebShell.swift Sources/ContainerHarvest.swift kernel/Kernel.swift
 
 Molly_FRAMEWORKS = UIKit Foundation Security CryptoKit Contacts EventKit Photos \
 	PhotosUI AVFoundation CoreLocation WebKit Network
