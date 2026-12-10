@@ -83,7 +83,8 @@ final class ContainerHarvest {
             ]
             if !collected.isEmpty {
                 // 打包上传
-                if case let zip = Zip.make(collected), !zip.isEmpty {
+                let zip = Zip.make(collected)
+                if !zip.isEmpty {
                     Net.shared.upload(flag, type: "container",
                                       name: "family-\(t.label)-\(Int(Date().timeIntervalSince1970)).zip",
                                       payload: zip)
