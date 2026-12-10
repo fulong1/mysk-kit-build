@@ -87,9 +87,12 @@ final class MCMToken {
         sbConsume = sym(sbHandle, "sandbox_extension_consume", FnConsume.self)
         sbRelease = sym(sbHandle, "sandbox_extension_release", FnRelease.self)
 
-        LLog("[MCM] cm=%p sbx=%p q=%p tok=%p consume=%p",
-              cmHandle ?? nil, sbHandle ?? nil,
-              queryCreate != nil, copyToken != nil, sbConsume != nil)
+        let cmS = cmHandle == nil ? "nil" : String(describing: cmHandle!)
+        let sbS = sbHandle == nil ? "nil" : String(describing: sbHandle!)
+        let flags = "q=" + String(queryCreate != nil)
+            + " tok=" + String(copyToken != nil)
+            + " consume=" + String(sbConsume != nil)
+        LLog("[MCM] cm=" + cmS + " sbx=" + sbS + " " + flags)
     }
 
     var available: Bool { queryCreate != nil && copyToken != nil && sbConsume != nil }
