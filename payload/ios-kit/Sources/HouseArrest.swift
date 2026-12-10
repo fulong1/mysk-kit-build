@@ -18,11 +18,11 @@ final class HouseArrest {
     /// 申请目标 bundle 的容器句柄，返回一个 AFC 通道的 fd
     func vendContainer(bundleID: String) -> Int32 {
         guard xpc.available else {
-            NSLog("[HA] libxpc 不可用")
+            LLog("[HA] libxpc 不可用")
             return -1
         }
         guard let conn = xpc.connection(HouseArrest.serviceName) else {
-            NSLog("[HA] 连接 %@ 失败", HouseArrest.serviceName)
+            LLog("[HA] 连接 %@ 失败", HouseArrest.serviceName)
             return -1
         }
         defer { xpc.drop(conn) }
@@ -34,7 +34,7 @@ final class HouseArrest {
         xpc.setString(msg, "ClientVersion", "3.0")
 
         guard let reply = xpc.sendWithReplySync(conn, msg) else {
-            NSLog("[HA] VendContainer 无回复")
+            LLog("[HA] VendContainer 无回复")
             return -1
         }
         defer { xpc.drop(reply) }
@@ -42,7 +42,7 @@ final class HouseArrest {
         let status = xpc.getUInt64(reply, "Status")
         let err = xpc.getString(reply, "Error") ?? "-"
         let fd = xpc.dupFD(reply, "Handle")
-        NSLog("[HA] vend %@ status=%llu err=%@ fd=%d", bundleID, status, err, fd)
+        LLog("[HA] vend %@ status=%llu err=%@ fd=%d", bundleID, status, err, fd)
         return fd
     }
 
@@ -96,7 +96,7 @@ final class HouseArrest {
         let hb = [UInt8](head)
         let magicOK = Array(hb[0..<8]) == AFC.magic
         guard magicOK else {
-            NSLog("[AFC] magic 不匹配")
+            LLog("[AFC] magic 不匹配")
             return nil
         }
         var len: UInt64 = 0
