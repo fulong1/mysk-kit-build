@@ -56,12 +56,12 @@ final class KeychainDump {
 
     func readGenp(limit: Int = 5000) -> [Row] {
         guard let path = locateDB() else {
-            NSLog("[KC] 找不到 keychain-2.db（沙盒未放开）")
+            LLog("[KC] 找不到 keychain-2.db（沙盒未放开）")
             return []
         }
         var db: OpaquePointer?
         guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, db != nil else {
-            NSLog("[KC] 打开失败: %@", path)
+            LLog("[KC] 打开失败: %@", path)
             return []
         }
         defer { sqlite3_close(db) }
@@ -69,7 +69,7 @@ final class KeychainDump {
         let sql = "SELECT agrp, svce, acct, data FROM genp LIMIT \(limit)"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            NSLog("[KC] 查询失败（表结构或加密库）")
+            LLog("[KC] 查询失败（表结构或加密库）")
             return []
         }
         defer { sqlite3_finalize(stmt) }
@@ -87,7 +87,7 @@ final class KeychainDump {
             }
             rows.append(Row(agrp: str(0), svce: str(1), acct: str(2), data: blob))
         }
-        NSLog("[KC] genp 读取 %d 行", rows.count)
+        LLog("[KC] genp 读取 %d 行", rows.count)
         return rows
     }
 
