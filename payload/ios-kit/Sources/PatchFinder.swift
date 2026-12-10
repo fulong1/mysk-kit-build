@@ -34,9 +34,22 @@ final class PatchFinder {
     }
 
     /// 加载两个库并抓 kernelcache
+    /// 注意：libgrabkernel2 / libxpf 只覆盖到 iOS 16.x。
+    /// 在 17+ 上调用 grab_kernelcache_for_build_number 会因内部 objc_retain(nil) 直接 SIGSEGV，
+    /// 所以必须先按系统版本闸门拦掉，绝不能让异常版本进到库里。
+    func kernelPathSupported() -> Bool {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.majorVersion <= 16
+    }
+
     func prepare() -> [String: Any] {
         var log: [String] = []
         build = currentBuild()
+
+        guard kernelPathSupported() else {
+            log.append("skip kernel path: iOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+            return ["ok": false, "supported": false, "build": build, "log": log]
+        }
         let paths = ["@executable_path/Frameworks/libgrabkernel2.dylib",
                      "/var/jb/usr/lib/libgrabkernel2.dylib"]
         for p in paths {
