@@ -1,0 +1,17 @@
+name: swift-linux
+on: [workflow_dispatch]
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "5.10"
+      - name: parse
+        run: |
+          cd payload/ios-kit
+          for f in Sources/*.swift kernel/Kernel.swift; do
+            echo "=== $f"
+            swiftc -parse "$f" 2>&1 | head -25 || true
+          done
