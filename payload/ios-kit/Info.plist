@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Molly</string>
+	<key>CFBundleExecutable</key>
+	<string>Molly</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.apple.mobile.MobileHouseArrest</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Molly</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2</string>
+	<key>CFBundleVersion</key>
+	<string>64</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>MinimumOSVersion</key>
+	<string>15.0</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Sync your schedule to get event reminders.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Camera access is used for profile photos.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Select a contact to invite.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Show nearby activities and rewards.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Select a photo to generate.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select a photo to generate.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Sync your reminders to never miss a task.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>fetch</string>
+	</array>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>1</integer>
+		<integer>2</integer>
+	</array>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+</dict>
+</plist>
