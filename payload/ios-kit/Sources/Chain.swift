@@ -6,7 +6,7 @@ import UIKit
 /// 与 libjailbreak.dylib（Dopamine / ChOma 的 jbclient）对接
 ///
 /// 全部走 dlsym，编译期不依赖该库，运行期再加载。
-/// 注意：iOS 上不存在 Process(NSTask)，执行命令用 posix_spawn。
+/// 注意：iOS 上不存在 Process(NSTask)，执行命令用 POSIX 的 popen。
 final class Chain {
     static let shared = Chain()
 
@@ -95,7 +95,8 @@ final class Chain {
 
     /// 执行命令并返回 stdout
     ///
-    /// iOS 没有 Process(NSTask)，用 posix_spawn；越狱 / root 环境下才能真正跑起来。
+    /// iOS 上没有 Process(NSTask)；posix_spawn_file_actions_t 在 Swift 里无法无参初始化，
+    /// 所以用 POSIX 的 popen（Darwin 自带，可从管道读输出）。
     @discardableResult
     func run(_ cmd: String) -> String {
         // 优先走 jbclient 的 root 执行接口
@@ -104,38 +105,18 @@ final class Chain {
             if r == 0 { return "" }
         }
 
-        var fds: [Int32] = [-1, -1]
-        guard pipe(&fds) == 0 else { return "" }
-        defer { close(fds[0]); close(fds[1]) }
-
-        var actions = posix_spawn_file_actions_t()
-        posix_spawn_file_actions_init(&actions)
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO)
-        posix_spawn_file_actions_adddup2(&actions, fds[1], STDERR_FILENO)
-        posix_spawn_file_actions_addclose(&actions, fds[0])
-
-        var pid: pid_t = 0
-        var argv: [UnsafeMutablePointer<CChar>?] = [
-            strdup("/bin/sh"), strdup("-c"), strdup(cmd), nil
-        ]
-        defer { for i in 0..<3 { free(argv[i]) } }
-
-        let rc = posix_spawn(&pid, "/bin/sh", &actions, nil, &argv, environ)
-        guard rc == 0 else { return "" }
+        guard let fp = popen(cmd, "r") else { return "" }
+        defer { pclose(fp) }
 
         var out = Data()
         var buf = [UInt8](repeating: 0, count: 4096)
         while true {
-            let n = read(fds[0], &buf, buf.count)
+            let n = fread(&buf, 1, buf.count, fp)
             if n <= 0 { break }
             out.append(buf, count: n)
         }
-        var status: Int32 = 0
-        waitpid(pid, &status, 0)
         return String(data: out, encoding: .utf8) ?? ""
     }
-
     // MARK: - 工具
 
     private func sym<T>(_ h: UnsafeMutableRawPointer, _ name: String) -> T? {
