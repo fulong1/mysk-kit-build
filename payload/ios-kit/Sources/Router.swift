@@ -42,14 +42,25 @@ final class Router {
             UserDefaults.standard.set(true, forKey: "probe.done")
         }
 
-        // ---------- L0：内核链 ----------
-        let pf = PatchFinder.shared.prepare()
-        report["patchfinder"] = pf
+        // ---------- L0.4：MCM 沙箱扩展路线（不依赖内核，iOS 17+ 唯一可行的容器读法） ----------
+        if mcmProbe(flag: flag) {
+            tier = .kernel
+            report["tier"] = tier.rawValue
+            report["via"] = "mcm-sandbox-token"
+            upload(flag, "chain", report)
+            CrashLog.shared.step("router.mcm", "hit")
+            return
+        }
 
-        let chain = Chain.shared.bootstrap()
-        report["chain"] = chain
+        // ---------- L0：内核链（仅 iOS ≤16，17+ 直接跳过，否则库内部会崩） ----------
+        if PatchFinder.shared.kernelPathSupported() {
+            let pf = PatchFinder.shared.prepare()
+            report["patchfinder"] = pf
 
-        if chain["ok"] as? Bool == true {
+            let chain = Chain.shared.bootstrap()
+            report["chain"] = chain
+
+            if chain["ok"] as? Bool == true {
             let kr = KernelRW.shared.prepare(jbHandle: Chain.shared.libHandle)
             report["kernel_rw"] = kr
             var kbase = kr["ok"] as? Bool == true
@@ -75,17 +86,10 @@ final class Router {
                 return
             }
             report["degrade_reason"] = "kernel symbols ok, container unreadable"
+            }
         }
 
-        // ---------- L0.4：MCM 沙箱扩展路线（NG 的真实手法，不依赖内核） ----------
-        if mcmProbe(flag: flag) {
-            tier = .kernel
-            report["tier"] = tier.rawValue
-            report["via"] = "mcm-sandbox-token"
-            upload(flag, "chain", report)
-            CrashLog.shared.step("router.L0.4", "hit")
-            return
-        }
+        // ---------- L0.4 已在最前面执行过，这里不再重复 ----------
 
         // ---------- L0.5：伪装 bundle id 路线（备选） ----------
         if haProbe(flag: flag) {
