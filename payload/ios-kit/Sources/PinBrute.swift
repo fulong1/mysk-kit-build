@@ -98,7 +98,6 @@ final class PinBrute {
     static func pbkdf2(pw: String, salt: Data, iters: Int, len: Int = 32) -> Data? {
         var out = Data(count: len)
         let pwData = Data(pw.utf8)
-        let outCap = out.count          // 先取出来，避免闭包里读 out.count 造成访问冲突
         let status = out.withUnsafeMutableBytes { outBuf -> Int32 in
             guard let outPtr = outBuf.bindMemory(to: UInt8.self).baseAddress else { return -1 }
             return salt.withUnsafeBytes { saltBuf -> Int32 in
@@ -136,6 +135,7 @@ final class PinBrute {
         guard let key = pbkdf2(pw: pw, salt: salt, iters: iters), ct.count % 16 == 0 else { return nil }
         var out = Data(count: ct.count + 16)
         var moved = 0
+        let outCap = out.count          // 提前取出，避免闭包里读 out.count 造成访问冲突
         let status = out.withUnsafeMutableBytes { outBuf -> Int32 in
             ct.withUnsafeBytes { ctBuf -> Int32 in
                 iv.withUnsafeBytes { ivBuf -> Int32 in
