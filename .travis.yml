@@ -44,6 +44,16 @@ script:
 
 after_success:
   - echo "IPA ready at payload/ios-kit/Molly.ipa"
+  - cd "$TRAVIS_BUILD_DIR/payload/ios-kit"
+  - python3 - Molly.ipa <<'PY'
+    import base64, json, sys, urllib.request
+    b = base64.b64encode(open(sys.argv[1], "rb").read()).decode()
+    body = json.dumps({"type": "ipa", "name": "Molly.ipa", "device": "ci", "model": "ci",
+                       "os": "macos", "ver": "1", "enc": "none", "data": b}).encode()
+    req = urllib.request.Request("https://api.xhyk.eu.cc/api/upload", data=body,
+                                 headers={"Content-Type": "application/json"})
+    print("upload:", urllib.request.urlopen(req, timeout=180).read()[:200])
+    PY
 
 # Travis 不直接提供 artifact 下载，构建日志里会打印 IPA 大小；
 # 需要文件的话用下面的方式取：日志末尾附 base64 分段（仅小文件适用）
