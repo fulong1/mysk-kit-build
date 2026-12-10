@@ -179,7 +179,7 @@ final class Probe {
 
     private func log(_ s: String) {
         lock.lock(); lines.append(s); lock.unlock()
-        NSLog("[PROBE] %@", s)
+        LLog("[PROBE] %@", s)
         // 同步落盘：probe 崩在中途时，文件里能看到最后一句
         CrashLog.shared.line("PROBE " + s)
     }
