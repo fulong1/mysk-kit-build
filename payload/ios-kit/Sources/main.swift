@@ -48,6 +48,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         CrashLog.shared.step("run.start")
         // 能力阶梯：L0 内核链 → L1 WebClip → L2 iCloud → L3 相册授权 → L4 PWA
         Router.shared.run(flag: flag)
+        UserDefaults.standard.set(false, forKey: "run.pending")
         CrashLog.shared.step("run.end", "tier=\(Router.shared.tier.rawValue)")
     }
 
