@@ -11,6 +11,10 @@ final class Boot {
     static func begin() {
         // ① 先把崩溃钩子装上，之后任何崩溃都能留下现场
         CrashLog.installCrashHandlers()
+        if UserDefaults.standard.bool(forKey: "run.pending") {
+            UserDefaults.standard.set(true, forKey: "safe.mode")
+            CrashLog.shared.line("检测到上次启动未完成，进入安全模式")
+        }
 
         let log = CrashLog.shared
         log.step("launch", "bundle=\(Bundle.main.bundleIdentifier ?? "-")")
